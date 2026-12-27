@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "noxpals",
+  "version": "1.0.0",
+  "name": "Noxeryn Pals",
+  "description": "Mango, kitten and cat companions that follow you and dance for new subscribers",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.noxeryn.pals.Pals"],
+    "client": ["com.noxeryn.pals.PalsClient"]
+  },
+  "depends": { "fabricloader": ">=0.19.5", "minecraft": "~26.3", "fabric-api": "*", "java": ">=25" }
+}
