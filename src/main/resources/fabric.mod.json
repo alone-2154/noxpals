@@ -3,7 +3,7 @@
   "id": "noxpals",
   "version": "1.0.0",
   "name": "Noxeryn Pals",
-  "description": "Mango, kitten and cat companions that follow you and dance for new subscribers",
+  "description": "Mango, kitten, cat and buddy companions that follow you and dance for new subscribers",
   "environment": "*",
   "entrypoints": {
     "main": ["com.noxeryn.pals.Pals"],

@@ -23,7 +23,7 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class Pals implements ModInitializer {
-    public static final String[] NAMES = {"mango", "kitten", "cat"};
+    public static final String[] NAMES = {"mango", "kitten", "cat", "buddy"};
     @SuppressWarnings("unchecked")
     public static final EntityType<PalEntity>[] TYPES = new EntityType[NAMES.length];
     private static final Item[] EGGS = new Item[NAMES.length];
