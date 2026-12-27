@@ -22,7 +22,11 @@ public class PalEntity extends PathfinderMob {
     public PalEntity(EntityType<? extends PalEntity> type, Level level) {
         super(type, level);
         setPersistenceRequired();
-        setInvulnerable(true);
+    }
+
+    @Override
+    public boolean isInvulnerableTo(net.minecraft.server.level.ServerLevel level, net.minecraft.world.damagesource.DamageSource source) {
+        return !source.is(net.minecraft.world.damagesource.DamageTypes.GENERIC_KILL);
     }
 
     public static AttributeSupplier.Builder attributes() {
