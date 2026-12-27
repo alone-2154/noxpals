@@ -7,4 +7,6 @@ public class PalRenderState extends EntityRenderState {
     float walkPos;
     float walkSpeed;
     boolean dancing;
+    PalEntity entity;
+    float partialTick;
 }

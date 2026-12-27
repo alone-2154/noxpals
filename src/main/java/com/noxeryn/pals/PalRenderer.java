@@ -49,6 +49,8 @@ public class PalRenderer extends EntityRenderer<PalEntity, PalRenderState> {
         state.walkPos = entity.walkAnimation.position(partialTick);
         state.walkSpeed = entity.walkAnimation.speed(partialTick);
         state.dancing = entity.danceTicks > 0;
+        state.entity = entity;
+        state.partialTick = partialTick;
     }
 
     @Override
@@ -70,8 +72,33 @@ public class PalRenderer extends EntityRenderer<PalEntity, PalRenderState> {
         float cos = Mth.cos(rad), sin = Mth.sin(rad);
         float lift = hop, scaleY = stretch;
         int light = state.lightCoords;
+        poseStack.pushPose();
+        squishIfPatted(state, poseStack);
         collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(texture),
                 (pose, buffer) -> draw(pose, buffer, cos, sin, lift, scaleY, light));
+        poseStack.popPose();
+    }
+
+    // PatPat only squishes vanilla-style renderers, and it is also where a finished pat gets removed.
+    // Without this call the hand never goes away. Looked up by name so the mod still works without PatPat.
+    private static final java.lang.reflect.Method PATPAT = findPatPat();
+
+    private static java.lang.reflect.Method findPatPat() {
+        try {
+            return Class.forName("net.lopymine.patpat.client.render.PatPatClientRenderer").getMethod(
+                    "scaleEntityIfPatted", net.minecraft.world.entity.LivingEntity.class, PoseStack.class, float.class);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    private static void squishIfPatted(PalRenderState state, PoseStack poseStack) {
+        if (PATPAT == null) return;
+        try {
+            PATPAT.invoke(null, state.entity, poseStack, state.partialTick);
+        } catch (ReflectiveOperationException e) {
+            System.err.println("[NoxPals] PatPat call failed: " + e);
+        }
     }
 
     private void draw(PoseStack.Pose pose, VertexConsumer buffer, float cos, float sin, float lift, float scaleY, int light) {
