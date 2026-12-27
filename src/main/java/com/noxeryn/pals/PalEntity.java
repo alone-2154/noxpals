@@ -69,6 +69,12 @@ public class PalEntity extends PathfinderMob {
         else super.handleEntityEvent(id);
     }
 
+    // not written to the world save: they are summoned again on the next visit, so copies never pile up
+    @Override
+    public boolean shouldBeSaved() {
+        return false;
+    }
+
     @Override
     public boolean removeWhenFarAway(double distance) {
         return false;

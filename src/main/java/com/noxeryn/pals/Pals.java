@@ -75,7 +75,25 @@ public class Pals implements ModInitializer {
         }
     }
 
+    // every 5 seconds, summon any companion that is not in the world next to the first player
+    private void spawnMissing(MinecraftServer server) {
+        if (server.getTickCount() % 100 != 0) return;
+        var players = server.getPlayerList().getPlayers();
+        if (players.isEmpty()) return;
+        String player = players.get(0).getScoreboardName();
+        for (int i = 0; i < NAMES.length; i++) {
+            EntityType<PalEntity> type = TYPES[i];
+            boolean present = PalEntity.LOADED.stream().anyMatch(
+                    pal -> pal.getType() == type && !pal.isRemoved() && pal.level().getServer() == server);
+            if (!present) {
+                server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                        "execute at " + player + " run summon noxpals:" + NAMES[i] + " ~ ~ ~");
+            }
+        }
+    }
+
     private void tick(MinecraftServer server) {
+        spawnMissing(server);
         if (pending.getAndSet(0) == 0) return;
         for (PalEntity pal : PalEntity.LOADED) {
             if (!pal.isRemoved()) pal.startDance();
