@@ -113,8 +113,25 @@ public class Pals implements ModInitializer {
                 unname.then(net.minecraft.commands.Commands.literal(type)
                         .executes(ctx -> rename(ctx.getSource(), type, entityType, null)));
             }
-            dispatcher.register(net.minecraft.commands.Commands.literal("pal").then(name).then(unname));
+            // no permission requirement, so every player can use it in survival
+            var dance = net.minecraft.commands.Commands.literal("dance").executes(ctx -> dance(ctx.getSource()));
+            dispatcher.register(net.minecraft.commands.Commands.literal("pal").then(name).then(unname).then(dance));
+            dispatcher.register(net.minecraft.commands.Commands.literal("dance").executes(ctx -> dance(ctx.getSource())));
         });
+    }
+
+    private int lastDance = -400;
+
+    // once per dance length (20 seconds), so the music cannot be stacked by spamming
+    private int dance(net.minecraft.commands.CommandSourceStack source) {
+        int now = source.getServer().getTickCount();
+        if (now >= lastDance && now - lastDance < 400) {
+            source.sendSystemMessage(Component.literal("The pals are already dancing!"));
+            return 0;
+        }
+        lastDance = now;
+        pending.set(1);
+        return 1;
     }
 
     private int rename(net.minecraft.commands.CommandSourceStack source, String type,
