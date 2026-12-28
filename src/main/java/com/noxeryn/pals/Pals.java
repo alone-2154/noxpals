@@ -23,7 +23,7 @@ import java.net.InetSocketAddress;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class Pals implements ModInitializer {
-    public static final String[] NAMES = {"mango", "kitten", "cat", "buddy"};
+    public static final String[] NAMES = {"mango", "kitten", "cat", "buddy", "pizza"};
     @SuppressWarnings("unchecked")
     public static final EntityType<PalEntity>[] TYPES = new EntityType[NAMES.length];
     private static final Item[] EGGS = new Item[NAMES.length];
@@ -55,7 +55,85 @@ public class Pals implements ModInitializer {
                 .build());
 
         startHttp();
+        loadNames();
+        registerNameCommand();
         ServerTickEvents.END_SERVER_TICK.register(this::tick);
+    }
+
+    // names survive restarts in config/noxpals-names.properties
+    private final java.util.Properties petNames = new java.util.Properties();
+    private final java.nio.file.Path namesFile = net.fabricmc.loader.api.FabricLoader.getInstance()
+            .getConfigDir().resolve("noxpals-names.properties");
+
+    private void loadNames() {
+        if (!java.nio.file.Files.exists(namesFile)) return;
+        try (var in = java.nio.file.Files.newBufferedReader(namesFile)) {
+            petNames.load(in);
+        } catch (IOException e) {
+            System.err.println("[NoxPals] Could not read names: " + e.getMessage());
+        }
+    }
+
+    private void saveNames() {
+        try (var out = java.nio.file.Files.newBufferedWriter(namesFile)) {
+            petNames.store(out, "NoxPals names");
+        } catch (IOException e) {
+            System.err.println("[NoxPals] Could not save names: " + e.getMessage());
+        }
+    }
+
+    // a name given with a name tag is remembered; a remembered name is put back on a new copy
+    private void syncName(PalEntity pal, String type) {
+        String saved = petNames.getProperty(type);
+        if (pal.getCustomName() != null) {
+            String current = pal.getCustomName().getString();
+            if (!current.equals(saved)) {
+                petNames.setProperty(type, current);
+                saveNames();
+            }
+            pal.setCustomNameVisible(true);
+        } else if (saved != null) {
+            pal.setCustomName(Component.literal(saved));
+            pal.setCustomNameVisible(true);
+        }
+    }
+
+    // /pal name <type> <name>    and    /pal unname <type>
+    private void registerNameCommand() {
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, access, environment) -> {
+            var name = net.minecraft.commands.Commands.literal("name");
+            var unname = net.minecraft.commands.Commands.literal("unname");
+            for (int i = 0; i < NAMES.length; i++) {
+                String type = NAMES[i];
+                EntityType<PalEntity> entityType = TYPES[i];
+                name.then(net.minecraft.commands.Commands.literal(type).then(net.minecraft.commands.Commands
+                        .argument("text", com.mojang.brigadier.arguments.StringArgumentType.greedyString())
+                        .executes(ctx -> rename(ctx.getSource(), type, entityType,
+                                com.mojang.brigadier.arguments.StringArgumentType.getString(ctx, "text")))));
+                unname.then(net.minecraft.commands.Commands.literal(type)
+                        .executes(ctx -> rename(ctx.getSource(), type, entityType, null)));
+            }
+            dispatcher.register(net.minecraft.commands.Commands.literal("pal").then(name).then(unname));
+        });
+    }
+
+    private int rename(net.minecraft.commands.CommandSourceStack source, String type,
+                       EntityType<PalEntity> entityType, String text) {
+        var players = source.getServer().getPlayerList().getPlayers();
+        if (source.getPlayer() != null && !players.isEmpty() && players.get(0) != source.getPlayer()) {
+            source.sendSystemMessage(Component.literal("Only the first player on the server can rename pals."));
+            return 0;
+        }
+        if (text == null) petNames.remove(type);
+        else petNames.setProperty(type, text);
+        saveNames();
+        for (PalEntity pal : PalEntity.LOADED) {
+            if (pal.getType() != entityType || pal.isRemoved()) continue;
+            pal.setCustomName(text == null ? null : Component.literal(text));
+            pal.setCustomNameVisible(text != null);
+        }
+        source.sendSystemMessage(Component.literal(text == null ? "Name removed: " + type : type + " = " + text));
+        return 1;
     }
 
     // http://127.0.0.1:8766/sub?name=Ahmed makes every companion dance
@@ -75,19 +153,29 @@ public class Pals implements ModInitializer {
         }
     }
 
-    // every 5 seconds, summon any companion that is not in the world next to the first player
+    // Once a second: every companion must be beside the player. One that is missing, left behind
+    // (far chunks stop ticking, so it cannot teleport itself) or in another dimension is summoned again.
     private void spawnMissing(MinecraftServer server) {
-        if (server.getTickCount() % 100 != 0) return;
+        if (server.getTickCount() % 20 != 0) return;
         var players = server.getPlayerList().getPlayers();
         if (players.isEmpty()) return;
-        String player = players.get(0).getScoreboardName();
+        var player = players.get(0);
+        if (!player.isAlive()) return; // wait for the respawn
         for (int i = 0; i < NAMES.length; i++) {
             EntityType<PalEntity> type = TYPES[i];
-            boolean present = PalEntity.LOADED.stream().anyMatch(
-                    pal -> pal.getType() == type && !pal.isRemoved() && pal.level().getServer() == server);
-            if (!present) {
+            boolean beside = false;
+            for (PalEntity pal : new java.util.ArrayList<>(PalEntity.LOADED)) {
+                if (pal.getType() != type || pal.isRemoved() || pal.level().getServer() != server) continue;
+                if (!beside && pal.level() == player.level() && pal.distanceToSqr(player) <= 24 * 24) {
+                    beside = true;
+                    syncName(pal, NAMES[i]);
+                } else {
+                    pal.discard(); // left behind, or a second copy
+                }
+            }
+            if (!beside) {
                 server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
-                        "execute at " + player + " run summon noxpals:" + NAMES[i] + " ~ ~ ~");
+                        "execute at " + player.getScoreboardName() + " run summon noxpals:" + NAMES[i] + " ~ ~ ~");
             }
         }
     }

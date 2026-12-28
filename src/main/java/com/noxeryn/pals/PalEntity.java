@@ -46,16 +46,41 @@ public class PalEntity extends PathfinderMob {
         if (level().isClientSide()) return;
         LOADED.add(this);
 
-        Player player = level().getNearestPlayer(this, 64.0);
-        if (player == null) return;
+        // always the first player on the server, not whoever happens to be nearest
+        var players = level().getServer().getPlayerList().getPlayers();
+        if (players.isEmpty()) return;
+        Player player = players.get(0);
+        if (player.level() != level() || !player.isAlive()) return;
         double distance = distanceToSqr(player);
         if (distance > 20 * 20) {
             teleportTo(player.getX(), player.getY(), player.getZ());
+        } else if (defend(player)) {
+            return;
         } else if (distance > 3.5 * 3.5 && danceTicks == 0) {
             if (tickCount % 10 == 0) getNavigation().moveTo(player, 1.2);
         } else {
             getNavigation().stop();
         }
+    }
+
+    private int attackCooldown;
+
+    // go after whoever hurt the player; the game forgets the attacker a few seconds after the last hit
+    private boolean defend(Player player) {
+        if (attackCooldown > 0) attackCooldown--;
+        net.minecraft.world.entity.LivingEntity enemy = player.getLastHurtByMob();
+        if (enemy == null || enemy == player || enemy instanceof PalEntity
+                || !enemy.isAlive() || enemy.level() != level() || enemy.distanceToSqr(player) > 16 * 16) {
+            return false;
+        }
+        getLookControl().setLookAt(enemy, 30.0f, 30.0f);
+        if (distanceToSqr(enemy) > 2.0 * 2.0) {
+            if (tickCount % 5 == 0) getNavigation().moveTo(enemy, 1.5);
+        } else if (attackCooldown == 0) {
+            enemy.hurtServer((net.minecraft.server.level.ServerLevel) level(), damageSources().mobAttack(this), 3.0f);
+            attackCooldown = 20;
+        }
+        return true;
     }
 
     void startDance() {
