@@ -10,10 +10,12 @@ import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 
 /** Draws a smooth triangle mesh baked from the original 3D model. */
 public class PalRenderer extends EntityRenderer<PalEntity, PalRenderState> {
@@ -51,6 +53,8 @@ public class PalRenderer extends EntityRenderer<PalEntity, PalRenderState> {
         state.walkPos = entity.walkAnimation.position(partialTick);
         state.walkSpeed = entity.walkAnimation.speed(partialTick);
         state.dancing = entity.danceTicks > 0;
+        state.pal = entity;
+        state.partialTick = partialTick;
     }
 
     @Override
@@ -96,8 +100,33 @@ public class PalRenderer extends EntityRenderer<PalEntity, PalRenderState> {
         int light = state.lightCoords;
         float rollRad = roll * Mth.DEG_TO_RAD, flipRad = flip * Mth.DEG_TO_RAD;
         float[] turn = {Mth.cos(rollRad), Mth.sin(rollRad), Mth.cos(flipRad), Mth.sin(flipRad)};
+        poseStack.pushPose();
+        patPat(state, poseStack);
         collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(texture),
                 (pose, buffer) -> draw(pose, buffer, cos, sin, lift, scaleY, turn, light));
+        poseStack.popPose();
+    }
+
+    // PatPat only removes its hand for vanilla-style renderers, so ask it to here.
+    // Reflection keeps this mod working when PatPat is not installed.
+    private static final Method PAT_PAT = findPatPat();
+
+    private static Method findPatPat() {
+        try {
+            return Class.forName("net.lopymine.patpat.client.render.PatPatClientRenderer")
+                    .getMethod("scaleEntityIfPatted", LivingEntity.class, PoseStack.class, float.class);
+        } catch (ReflectiveOperationException e) {
+            return null;
+        }
+    }
+
+    private static void patPat(PalRenderState state, PoseStack poseStack) {
+        if (PAT_PAT == null || state.pal == null) return;
+        try {
+            PAT_PAT.invoke(null, state.pal, poseStack, state.partialTick);
+        } catch (ReflectiveOperationException e) {
+            System.err.println("[NoxPals] PatPat call failed: " + e.getMessage());
+        }
     }
 
     private void draw(PoseStack.Pose pose, VertexConsumer buffer, float cos, float sin, float lift, float scaleY, float[] turn, int light) {
