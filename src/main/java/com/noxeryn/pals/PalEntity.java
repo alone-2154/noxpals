@@ -37,7 +37,7 @@ public class PalEntity extends PathfinderMob {
     // right click: stop here, right click again: follow
     @Override
     protected InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+       if (hand != InteractionHand.MAIN_HAND || player.isShiftKeyDown()) return InteractionResult.PASS;
         if (!level().isClientSide()) {
             staying = !staying;
             getNavigation().stop();
